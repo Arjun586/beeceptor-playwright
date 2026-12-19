@@ -49,7 +49,11 @@ async function openGreetCreationForm(page, routePath) {
 
 // Configure the greeting response.
 async function setGreetConfiguration(page) {
-    const selects = page.locator('select:visible');
+    const editor = page.locator('.v2-rule-editor:visible');
+
+    await expect(editor).toHaveCount(1);
+
+    const selects = editor.locator('select:visible');
 
     await expect(selects).toHaveCount(5);
 
@@ -59,7 +63,7 @@ async function setGreetConfiguration(page) {
     await selects.nth(3).selectOption('send');
     await selects.nth(4).selectOption('json');
 
-    const inputs = page.locator('input[type="text"]:visible');
+    const inputs = editor.locator('input[type="text"]:visible');
 
     await expect(inputs).toHaveCount(3);
 
@@ -75,6 +79,7 @@ async function setGreetConfiguration(page) {
 // Create and save the greeting behavior.
 export async function createGreetBehavior(page, routePath) {
     const heading = await openGreetCreationForm(page, routePath);
+
 
     await setGreetConfiguration(page);
 
