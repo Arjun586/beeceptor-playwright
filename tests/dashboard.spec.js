@@ -1,5 +1,81 @@
 
+
 import { test, expect } from '@playwright/test';
+
+// Reuse the previously saved Beeceptor session.
+test.use({
+    storageState: 'playwright/.auth/beeceptor.json',
+});
+
+// Centralized configuration
+const ENDPOINT_URL = 'https://app.beeceptor.com/console/websocket-test';
+
+const MOCK_RULES_SELECTOR = 'a[data-bs-target=".allRules"]';
+
+// Open the authenticated Beeceptor dashboard.
+async function openDashboard(page) {
+    await page.goto(ENDPOINT_URL);
+
+    await expect(page).not.toHaveURL(/login|signin/i);
+}
+
+// Open and verify the Mock Rules modal.
+async function openMockRules(page) {
+    await openDashboard(page);
+
+    const mockRules = page.locator(MOCK_RULES_SELECTOR);
+
+    await expect(mockRules).toHaveCount(1);
+    await expect(mockRules).toHaveText(
+        /^Mock Rules\s*\(\d+\)$/
+    );
+    await expect(mockRules).toBeVisible();
+
+    await mockRules.click();
+
+    const rulesModal = page.locator('.allRules');
+
+    await expect(rulesModal).toBeVisible();
+
+    await expect(
+        rulesModal.getByRole('heading', {
+            name: 'Mock Rules',
+            exact: true,
+        })
+    ).toBeVisible();
+
+    return rulesModal;
+}
+
+// Find a specific behavior and open its editor.
+async function openBehaviorEditor(
+    page,
+    { buttonName, conditionText }
+) {
+    const rulesModal = await openMockRules(page);
+
+    const behaviorButton = rulesModal.getByRole('button', {
+        name: buttonName,
+        exact: true,
+    });
+
+    await expect(behaviorButton).toHaveCount(1);
+
+    const behaviorRow = behaviorButton.locator(
+        'xpath=ancestor::div[contains(concat(" ", normalize-space(@class), " "), " rule-row ")][1]'
+    );
+
+    await expect(behaviorRow).toContainText(conditionText);
+
+    const editButton = behaviorRow.getByTitle('Edit rule');
+
+    await expect(editButton).toBeVisible();
+
+    await editButton.click();
+
+    return rulesModal;
+}
+
 
 
 // Reuse the previously saved Beeceptor session.
@@ -22,131 +98,40 @@ test('Beeceptor homepage loads successfully', async ({ page }) => {
 
 
 test('opens authenticated Beeceptor dashboard', async ({ page }) => {
+    await openDashboard(page);
 
-    // Open our existing endpoint dashboard.
-    await page.goto(
-        'https://app.beeceptor.com/console/websocket-test'
-    );
-
-    // Ensure we weren't redirected to the login page.
-    await expect(page).not.toHaveURL(/login|signin/i);
-
-    // Inspect the actual dashboard content.
     const pageContent = await page.locator('body').innerText();
 
     console.log('Current URL:', page.url());
     console.log('Page title:', await page.title());
-
-    console.log('\n--- Dashboard content ---');
     console.log(pageContent.slice(0, 1800));
 
-    // Save a screenshot for inspection.
     await page.screenshot({
         path: 'test-results/beeceptor-dashboard.png',
         fullPage: true,
     });
-
 });
 
 
 test('opens the existing WebSocket mock rules panel', async ({ page }) => {
+    const rulesModal = await openMockRules(page);
 
-    await page.goto(
-        'https://app.beeceptor.com/console/websocket-test'
-    );
-
-    // Locate only the Mock Rules anchor.
-    const mockRules = page.locator(
-        'a[data-bs-target=".allRules"]'
-    );
-
-    // Verify locator uniqueness.
-    await expect(mockRules).toHaveCount(1);
-
-    // Verify the label, regardless of the rule count.
-    await expect(mockRules).toHaveText(
-        /^Mock Rules\s*\(\d+\)$/
-    );
-
-    await expect(mockRules).toBeVisible();
-
-    // Open Mock Rules.
-    await mockRules.click();
-
-    // Verify the modal opened successfully.
-    await expect(
-        page.getByRole('heading', {
-            name: 'Mock Rules',
-            exact: true,
-        })
-    ).toBeVisible();
-
-    console.log('Mock Rules panel opened successfully.');
-
-
-    // Scope our inspection to the Mock Rules modal.
-    const rulesModal = page.locator('.allRules');
-
-    await expect(rulesModal).toBeVisible();
-
-    // Locate the existing WebSocket route.
     const routeLabel = rulesModal.getByText('/ws/test', {
         exact: true,
     });
 
     await expect(routeLabel).toBeVisible();
 
+    console.log('Mock Rules panel opened successfully.');
 });
 
 
 test('opens the greet WebSocket behavior editor', async ({ page }) => {
-    await page.goto(
-        'https://app.beeceptor.com/console/websocket-test'
-    );
 
-    // Locate only the Mock Rules anchor.
-    const mockRules = page.locator(
-        'a[data-bs-target=".allRules"]'
-    );
-
-    // Verify locator uniqueness.
-    await expect(mockRules).toHaveCount(1);
-
-    // Verify the label, regardless of the rule count.
-    await expect(mockRules).toHaveText(
-        /^Mock Rules\s*\(\d+\)$/
-    );
-
-    await expect(mockRules).toBeVisible();
-
-    // Open Mock Rules.
-    await mockRules.click();
-
-    const rulesModal = page.locator('.allRules');
-    await expect(rulesModal).toBeVisible();
-
-    // Locate the behavior by its trigger and action.
-    const greetBehavior = rulesModal.getByRole('button', {
-        name: 'On message → Send JSON',
-        exact: true,
+    await openBehaviorEditor(page, {
+        buttonName: 'On message → Send JSON',
+        conditionText: 'op equals greet',
     });
-
-    // Ensure that the behavior is uniquely identifiable.
-    await expect(greetBehavior).toHaveCount(1);
-
-    // Find the closest parent representing this behavior row.
-    const behaviorRow = greetBehavior.locator(
-        'xpath=ancestor::div[contains(concat(" ", normalize-space(@class), " "), " rule-row ")][1]'
-    );
-
-    // Confirm that this is specifically the greet behavior.
-    await expect(behaviorRow).toContainText('op equals greet');
-
-    // Locate and click the edit button within this behavior only.
-    const editButton = behaviorRow.getByTitle('Edit rule');
-
-    await expect(editButton).toBeVisible();
-    await editButton.click();
 
 
     // Verify the trigger.
