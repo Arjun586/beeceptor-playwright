@@ -1,6 +1,5 @@
 
 import { expect } from '@playwright/test';
-import { WEBSOCKET_ROUTE_PATH } from '../../config/test.config.js';
 import { openMockRules } from './dashboard.js';
 import { findWebSocketRoute } from './websocket-routes.js';
 
@@ -29,16 +28,16 @@ async function clickBehaviorEdit(row) {
 }
 
 // Open the greeting editor or create a new reply behavior.
-async function openGreetEditor(page) {
+async function openGreetEditor(page, routePath) {
     const rulesModal = await openMockRules(page);
 
     const routeRow = await findWebSocketRoute(
         rulesModal,
-        WEBSOCKET_ROUTE_PATH
+        routePath
     );
 
     if (!routeRow) {
-        throw new Error(`WebSocket route not found: ${WEBSOCKET_ROUTE_PATH}`);
+        throw new Error(`WebSocket route not found: ${routePath}`);
     }
 
     // Access behaviors belonging to this WebSocket route.
@@ -166,10 +165,9 @@ async function isGreetConfigurationCorrect(page) {
 
 
 // Save and verify the greeting behavior.
+export async function configureGreetBehavior(page, routePath) {
 
-export async function configureGreetBehavior(page) {
-
-    const heading = await openGreetEditor(page);
+    const heading = await openGreetEditor(page, routePath);
 
     // Skip saving when the existing configuration is correct.
     if (await isGreetConfigurationCorrect(page)) {
@@ -200,7 +198,7 @@ export async function configureGreetBehavior(page) {
 
     const routeRow = await findWebSocketRoute(
         rulesModal,
-        WEBSOCKET_ROUTE_PATH
+        routePath
     );
 
     if (!routeRow) {

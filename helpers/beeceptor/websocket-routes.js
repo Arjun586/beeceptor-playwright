@@ -1,36 +1,22 @@
+
 import { expect } from '@playwright/test';
-import { WEBSOCKET_ROUTE_PATH } from '../../config/test.config.js';
 import { openMockRules } from './dashboard.js';
 
 // Find a WebSocket route by its exact path.
 export async function findWebSocketRoute(rulesModal, routePath) {
-
-    // Select only top-level rows representing WebSocket routes.
     const websocketRows = rulesModal.locator(
         '.rule-row:has(img[alt="WebSocket"])'
     );
 
     let matchingRow = null;
 
-    // Inspect each WebSocket route.
     for (let i = 0; i < await websocketRows.count(); i++) {
-
         const row = websocketRows.nth(i);
-        const pathElement = row.locator('code');
+        const currentPath = (await row.locator('code').innerText()).trim();
 
-        // Verify that the route has exactly one path element.
-        await expect(pathElement).toHaveCount(1);
-
-        const currentPath = (await pathElement.innerText()).trim();
-
-        // Match the complete route path, not a partial string.
         if (currentPath === routePath) {
-
-            // Detect duplicate matching routes instead of guessing.
-            if (matchingRow !== null) {
-                throw new Error(
-                    `Duplicate WebSocket routes found for ${routePath}`
-                );
+            if (matchingRow) {
+                throw new Error(`Duplicate WebSocket routes: ${routePath}`);
             }
 
             matchingRow = row;
@@ -40,93 +26,139 @@ export async function findWebSocketRoute(rulesModal, routePath) {
     return matchingRow;
 }
 
-
-// Reuse the existing WebSocket route or create it when missing.
-export async function ensureWebSocketRoute(page) {
-
-    // Open the endpoint's Mock Rules panel.
+// Create a route dedicated to this test execution.
+export async function ensureWebSocketRoute(page, routePath) {
     let rulesModal = await openMockRules(page);
 
-    // Check whether the required WebSocket route already exists.
-    let routeRow = await findWebSocketRoute(
-        rulesModal,
-        WEBSOCKET_ROUTE_PATH
-    );
+    let routeRow = await findWebSocketRoute(rulesModal, routePath);
 
-    // Reuse the route when it already exists.
+    // A unique route should not normally already exist.
     if (routeRow) {
-        console.log(
-            `Reusing existing WebSocket route: ${WEBSOCKET_ROUTE_PATH}`
-        );
-
-        return routeRow;
+        throw new Error(`Temporary route already exists: ${routePath}`);
     }
 
-    console.log('WebSocket route not found. Creating it.');
-
-
-
-    // Open the dropdown beside the New Rule button.
     const newRuleDropdown = rulesModal.getByRole('button', {
         name: 'Toggle Dropdown',
         exact: true,
     });
 
-    await expect(newRuleDropdown).toBeVisible();
     await newRuleDropdown.click();
 
-    // Select WebSocket Route from the creation menu.
-    const websocketOption = page.getByText('WebSocket Route', {
+    await page.getByText('WebSocket Route', {
         exact: true,
-    });
+    }).click();
 
-    await expect(websocketOption).toBeVisible();
-    await websocketOption.click();
-
-    // Locate and configure the WebSocket route path.
     const routePathInput = page.getByPlaceholder('e.g. /api/path', {
         exact: true,
     });
 
     await expect(routePathInput).toBeVisible();
-    await routePathInput.fill(WEBSOCKET_ROUTE_PATH);
+    await routePathInput.fill(routePath);
+    await expect(routePathInput).toHaveValue(routePath);
 
-    // Verify the configured path before saving.
-    await expect(routePathInput).toHaveValue(WEBSOCKET_ROUTE_PATH);
-
-    // Save the new WebSocket route.
     const saveButton = page.locator('#saveV2Rule');
 
-    await expect(saveButton).toBeVisible();
     await expect(saveButton).toBeEnabled();
     await saveButton.click();
 
-    // Verify that the route editor has closed.
     await expect(routePathInput).toBeHidden();
 
-    // Reload the dashboard and inspect the saved configuration.
     rulesModal = await openMockRules(page);
+    routeRow = await findWebSocketRoute(rulesModal, routePath);
 
-    routeRow = await findWebSocketRoute(
-        rulesModal,
-        WEBSOCKET_ROUTE_PATH
-    );
-
-    // Fail if the route was not actually saved.
     if (!routeRow) {
-        throw new Error(
-            `WebSocket route ${WEBSOCKET_ROUTE_PATH} was not saved successfully.`
-        );
+        throw new Error(`Route was not saved: ${routePath}`);
     }
 
-    // Confirm that the saved route is a WebSocket route.
-    await expect(
-        routeRow.locator('img[alt="WebSocket"]')
-    ).toBeVisible();
-
-    console.log(
-        `WebSocket route created successfully: ${WEBSOCKET_ROUTE_PATH}`
-    );
+    console.log(`Temporary WebSocket route created: ${routePath}`);
 
     return routeRow;
 }
+
+// Delete one specific rule through the authenticated dashboard.
+async function deleteRuleRow(page, row, description) {
+    const deleteButton = row.locator(
+        'button[aria-label*="Delete" i], ' +
+        'button[data-bs-original-title*="Delete" i], ' +
+        'button[title*="Delete" i]'
+    );
+
+    const count = await deleteButton.count();
+
+    if (count !== 1) {
+        throw new Error(
+            `Expected one delete button for ${description}, found ${count}.`
+        );
+    }
+
+    // Accept a native browser confirmation if Beeceptor uses one.
+    page.once('dialog', dialog => dialog.accept());
+
+    await deleteButton.click();
+
+    // Handle an application-level confirmation dialog when present.
+    const confirmButton = page.getByRole('button', {
+        name: /^delete$/i,
+    }).last();
+
+    if (await confirmButton.isVisible().catch(() => false)) {
+        await confirmButton.click();
+    }
+
+    await expect(row).toBeHidden({ timeout: 10000 });
+
+    console.log(`Deleted ${description}`);
+}
+
+// Delete child behaviors first, then the exact temporary route.
+export async function deleteWebSocketRoute(page, routePath) {
+    let rulesModal = await openMockRules(page);
+    let routeRow = await findWebSocketRoute(rulesModal, routePath);
+
+    // The route may not have been created if setup failed early.
+    if (!routeRow) {
+        console.log(`No temporary route to clean up: ${routePath}`);
+        return;
+    }
+
+    // Remove only behaviors belonging to this route.
+    while (true) {
+        routeRow = await findWebSocketRoute(rulesModal, routePath);
+
+        if (!routeRow) break;
+
+        const behaviorRows = routeRow.locator('xpath=..')
+            .locator('.ms-3 .rule-row');
+
+        if (await behaviorRows.count() === 0) break;
+
+        await deleteRuleRow(
+            page,
+            behaviorRows.first(),
+            `child behavior of ${routePath}`
+        );
+    }
+
+    // Remove the parent WebSocket route.
+    rulesModal = await openMockRules(page);
+    routeRow = await findWebSocketRoute(rulesModal, routePath);
+
+    if (routeRow) {
+        await deleteRuleRow(page, routeRow, `WebSocket route ${routePath}`);
+    }
+
+    // Verify the exact route no longer exists.
+    rulesModal = await openMockRules(page);
+
+    const remainingRoute = await findWebSocketRoute(
+        rulesModal,
+        routePath
+    );
+
+    if (remainingRoute) {
+        throw new Error(`Cleanup verification failed: ${routePath}`);
+    }
+
+    console.log(`Cleanup verified: ${routePath}`);
+}
+

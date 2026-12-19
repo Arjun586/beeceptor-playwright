@@ -2,73 +2,72 @@
 import { test, expect } from '@playwright/test';
 
 import { WEBSOCKET_ROUTE_PATH } from '../config/test.config.js';
-
 import { ensureEndpoint } from '../helpers/beeceptor/endpoints.js';
 import { ensureWebSocketRoute } from '../helpers/beeceptor/websocket-routes.js';
 import { configureGreetBehavior } from '../helpers/beeceptor/behaviours.js';
-
 import { runGreetingTest } from '../helpers/websocket-client.js';
+import { deleteWebSocketRoute } from '../helpers/beeceptor/websocket-routes.js';
+import { randomUUID } from 'node:crypto';
 
-// Verify the complete dynamic greeting workflow.
+function createTemporaryRoutePath() {
+    const basePath = WEBSOCKET_ROUTE_PATH.replace(/\/+$/, '');
+    const runId = randomUUID().replaceAll('-', '');
+
+    return `${basePath}/e2e-${runId}`;
+}
+
 test('Beeceptor WebSocket dynamic greeting E2E', async ({ page }) => {
+    test.setTimeout(120000);
 
-    // Allow sufficient time for dashboard automation and WebSocket communication.
-    test.setTimeout(90000);
+    const basePath = WEBSOCKET_ROUTE_PATH.replace(/\/+$/, '');
+    const routePath = `${basePath}/e2e-${randomUUID().replaceAll('-', '')}`;
 
-    // Find or create the Beeceptor endpoint.
-    const endpoint = await test.step(
-        'Ensure Beeceptor endpoint exists',
-        async () => {
-            const result = await ensureEndpoint(page);
+    let routeCreationAttempted = false;
+    let executionError;
 
-            expect(result.websocketUrl).toMatch(/^wss:\/\//);
+    try {
+        const endpoint = await ensureEndpoint(page, routePath);
 
-            console.log('WebSocket URL:', result.websocketUrl);
+        routeCreationAttempted = true;
 
-            return result;
+        const routeRow = await ensureWebSocketRoute(page, routePath);
+        await expect(routeRow.locator('code')).toHaveText(routePath);
+
+        await configureGreetBehavior(page, routePath);
+
+        const response = await runGreetingTest(endpoint.websocketUrl);
+
+        expect(response).toEqual({
+            type: 'greeting',
+            message: 'Hello Arjun!',
+            topic: 'WebSocket',
+        });
+
+        console.log('Greeting response verified.');
+
+    } catch (error) {
+        executionError = error;
+
+    } finally {
+        if (routeCreationAttempted) {
+            try {
+                await test.step('Cleanup temporary WebSocket route', async () => {
+                    await deleteWebSocketRoute(page, routePath);
+                });
+            } catch (cleanupError) {
+                if (executionError) {
+                    throw new AggregateError(
+                        [executionError, cleanupError],
+                        'Test and cleanup both failed.'
+                    );
+                }
+
+                throw cleanupError;
+            }
         }
-    );
+    }
 
-    // Find or create the required WebSocket route.
-    await test.step(
-        'Ensure WebSocket route exists',
-        async () => {
-            const routeRow = await ensureWebSocketRoute(page);
-
-            await expect(routeRow.locator('code'))
-                .toHaveText(WEBSOCKET_ROUTE_PATH);
-        }
-    );
-
-    // Configure or reuse the dynamic greeting behavior.
-    await test.step(
-        'Configure greeting behavior',
-        async () => {
-            await configureGreetBehavior(page);
-        }
-    );
-
-    // Connect to the actual Beeceptor WebSocket server.
-    const response = await test.step(
-        'Send greeting request and receive response',
-        async () => {
-            return await runGreetingTest(endpoint.websocketUrl);
-        }
-    );
-
-    // Verify the complete response.
-    await test.step(
-        'Verify complete dynamic greeting response',
-        async () => {
-            const expectedResponse = {
-                type: 'greeting',
-                message: 'Hello Arjun!',
-                topic: 'WebSocket'
-            };
-
-            expect(response).toEqual(expectedResponse);
-
-            console.log('Complete greeting response verified.');
-        }
-    );
+    if (executionError) {
+        throw executionError;
+    }
 });

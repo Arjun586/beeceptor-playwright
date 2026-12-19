@@ -109,6 +109,34 @@ Replace `your-endpoint-name` with an endpoint available in your Beeceptor accoun
 
 The project automatically loads these values using `dotenv`. You do not need to modify the JavaScript source code when changing endpoints.
 
+## Test Data and Cleanup
+
+The project automatically manages temporary test resources to keep the Beeceptor endpoint clean.
+
+### How cleanup works
+
+1. The automation creates or reuses the configured Beeceptor endpoint.
+2. A unique WebSocket route is created for each test execution.
+3. The greeting behavior is configured and tested.
+4. After execution, the temporary greeting behavior is deleted.
+5. The temporary WebSocket route is deleted.
+6. The automation verifies that the route has been removed.
+
+Cleanup runs automatically using a `finally` block, including when a test assertion or WebSocket operation fails.
+
+### What gets deleted?
+
+| Resource | Cleanup |
+|---|---|
+| Beeceptor endpoint | Preserved |
+| Temporary WebSocket route | Deleted |
+| Greeting behavior | Deleted |
+| Existing unrelated mock rules | Preserved |
+
+**Important:** The Beeceptor endpoint is intentionally kept and reused across test executions. Only resources created for the current test run are removed.
+
+No separate API key or manual cleanup is required. Cleanup uses the existing authenticated Playwright browser session.
+
 ### 4. Run the tests
 
 Run the complete test suite:

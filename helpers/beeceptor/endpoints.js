@@ -47,7 +47,10 @@ export async function findEndpoint(page) {
 
 
 // Reuse the endpoint or create it when missing.
-export async function ensureEndpoint(page) {
+export async function ensureEndpoint(
+    page,
+    websocketRoutePath = WEBSOCKET_ROUTE_PATH
+) {
 
     // Validate the endpoint name before interacting with Beeceptor.
     if (!/^[a-zA-Z][a-zA-Z0-9-]{3,38}[a-zA-Z0-9]$/.test(ENDPOINT_NAME)) {
@@ -161,6 +164,7 @@ export async function ensureEndpoint(page) {
         name: ENDPOINT_NAME,
         dashboardUrl: page.url(),
         baseUrl,
-        websocketUrl: baseUrl.replace(/^https:/, 'wss:') + WEBSOCKET_ROUTE_PATH,
+        websocketUrl:
+            baseUrl.replace(/^https:/, 'wss:') + websocketRoutePath,
     };
 }
