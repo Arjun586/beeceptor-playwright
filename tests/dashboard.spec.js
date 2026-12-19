@@ -1,82 +1,36 @@
 
 
 import { test, expect } from '@playwright/test';
+import {
+    ENDPOINT_NAME,
+    WEBSOCKET_ROUTE_PATH,
+} from '../config/test.config.js';
+import { openBehaviorEditor } from '../helpers/beeceptor/dashboard.js';
+import { ensureEndpoint } from '../helpers/beeceptor/endpoints.js';
+import { ensureWebSocketRoute } from '../helpers/beeceptor/websocket-routes.js';
 
 // Reuse the previously saved Beeceptor session.
 test.use({
     storageState: 'playwright/.auth/beeceptor.json',
 });
 
-// Centralized configuration
-const ENDPOINT_URL = 'https://app.beeceptor.com/console/websocket-test';
-
-const MOCK_RULES_SELECTOR = 'a[data-bs-target=".allRules"]';
-
-// Open the authenticated Beeceptor dashboard.
-async function openDashboard(page) {
-    await page.goto(ENDPOINT_URL);
-
-    await expect(page).not.toHaveURL(/login|signin/i);
-}
-
-// Open and verify the Mock Rules modal.
-async function openMockRules(page) {
-    await openDashboard(page);
-
-    const mockRules = page.locator(MOCK_RULES_SELECTOR);
-
-    await expect(mockRules).toHaveCount(1);
-    await expect(mockRules).toHaveText(
-        /^Mock Rules\s*\(\d+\)$/
-    );
-    await expect(mockRules).toBeVisible();
-
-    await mockRules.click();
-
-    const rulesModal = page.locator('.allRules');
-
-    await expect(rulesModal).toBeVisible();
-
-    await expect(
-        rulesModal.getByRole('heading', {
-            name: 'Mock Rules',
-            exact: true,
-        })
-    ).toBeVisible();
-
-    return rulesModal;
-}
-
-// Find a specific behavior and open its editor.
-async function openBehaviorEditor(
-    page,
-    { buttonName, conditionText }
-) {
-    const rulesModal = await openMockRules(page);
-
-    const behaviorButton = rulesModal.getByRole('button', {
-        name: buttonName,
-        exact: true,
-    });
-
-    await expect(behaviorButton).toHaveCount(1);
-
-    const behaviorRow = behaviorButton.locator(
-        'xpath=ancestor::div[contains(concat(" ", normalize-space(@class), " "), " rule-row ")][1]'
-    );
-
-    await expect(behaviorRow).toContainText(conditionText);
-
-    const editButton = behaviorRow.getByTitle('Edit rule');
-
-    await expect(editButton).toBeVisible();
-
-    await editButton.click();
-
-    return rulesModal;
-}
 
 
+
+
+test('ensures Beeceptor endpoint exists', async ({ page }) => {
+
+    // Find or create the required endpoint.
+    const endpoint = await ensureEndpoint(page);
+
+    // Verify the returned endpoint details.
+    expect(endpoint.name).toBe(ENDPOINT_NAME);
+    expect(endpoint.baseUrl).toMatch(/^https:\/\//);
+    expect(endpoint.websocketUrl).toMatch(/^wss:\/\//);
+
+    console.log('Endpoint setup verified successfully.');
+    console.log('WebSocket URL:', endpoint.websocketUrl);
+});
 
 // Reuse the previously saved Beeceptor session.
 test.use({
@@ -97,33 +51,22 @@ test('Beeceptor homepage loads successfully', async ({ page }) => {
 });
 
 
-test('opens authenticated Beeceptor dashboard', async ({ page }) => {
-    await openDashboard(page);
+test('ensures endpoint and WebSocket route exist', async ({ page }) => {
 
-    const pageContent = await page.locator('body').innerText();
+    // Ensure the endpoint exists before configuring its route.
+    const endpoint = await ensureEndpoint(page);
 
-    console.log('Current URL:', page.url());
-    console.log('Page title:', await page.title());
-    console.log(pageContent.slice(0, 1800));
+    // Ensure the WebSocket route exists.
+    const routeRow = await ensureWebSocketRoute(page);
 
-    await page.screenshot({
-        path: 'test-results/beeceptor-dashboard.png',
-        fullPage: true,
-    });
+    // Verify that the route was found or created.
+    await expect(routeRow.locator('code'))
+        .toHaveText(WEBSOCKET_ROUTE_PATH);
+
+    console.log('Endpoint and WebSocket route are ready.');
+    console.log('WebSocket URL:', endpoint.websocketUrl);
 });
 
-
-test('opens the existing WebSocket mock rules panel', async ({ page }) => {
-    const rulesModal = await openMockRules(page);
-
-    const routeLabel = rulesModal.getByText('/ws/test', {
-        exact: true,
-    });
-
-    await expect(routeLabel).toBeVisible();
-
-    console.log('Mock Rules panel opened successfully.');
-});
 
 
 test('opens the greet WebSocket behavior editor', async ({ page }) => {
@@ -193,4 +136,92 @@ test('opens the greet WebSocket behavior editor', async ({ page }) => {
 
 
 
+});
+
+
+test('configures and saves the greet WebSocket behavior', async ({ page }) => {
+    // Open the existing greet behavior editor.
+    await openBehaviorEditor(page, {
+        buttonName: 'On message → Send JSON',
+        conditionText: 'op equals greet',
+    });
+
+    const editorHeading = page.getByRole('heading', {
+        name: 'Edit WebSocket behavior',
+        exact: true,
+    });
+
+    await expect(editorHeading).toBeVisible();
+
+    // Configure trigger, condition, action and payload format.
+    const selects = page.locator('select:visible');
+
+    await expect(selects).toHaveCount(5);
+
+    await selects.nth(0).selectOption('message');
+    await selects.nth(1).selectOption('body_param');
+    await selects.nth(2).selectOption('equals');
+    await selects.nth(3).selectOption('send');
+    await selects.nth(4).selectOption('json');
+
+    // Configure the message condition.
+    const textInputs = page.locator('input[type="text"]:visible');
+
+    await expect(textInputs).toHaveCount(3);
+
+    await textInputs.nth(0).fill('op');
+    await textInputs.nth(1).fill('greet');
+
+    // Configure delay.
+    await page.locator('#ws-delay-0').fill('0');
+
+    // Configure dynamic JSON response.
+    const expectedPayload = [
+        '{',
+        '  "type": "greeting",',
+        '  "message": "Hello {{body "name"}}!",',
+        '  "topic": "{{body "topic"}}"',
+        '}',
+    ].join('\n');
+
+    await page.locator('#ws-payload-0').fill(expectedPayload);
+
+    // Ensure dynamic responses are enabled.
+    await page.getByLabel('Enable dynamic mock responses').check();
+
+    // Save configuration.
+    // Locate the Save button using its stable ID.
+    const saveButton = page.locator('#saveV2Rule');
+
+    // Verify the button is available.
+    await expect(saveButton).toHaveCount(1);
+    await expect(saveButton).toBeVisible();
+    await expect(saveButton).toBeEnabled();
+
+    // Save the configuration.
+    await saveButton.click();
+
+    // Verify that the editor has closed.
+    await expect(editorHeading).toBeHidden();
+
+    // Reopen the saved behavior to verify persistence.
+    await openBehaviorEditor(page, {
+        buttonName: 'On message → Send JSON',
+        conditionText: 'op equals greet',
+    });
+
+    // Verify the saved configuration.
+    await expect(page.locator('#ws-action-0')).toHaveValue('send');
+    await expect(page.locator('#ws-delay-0')).toHaveValue('0');
+    await expect(page.getByLabel('Payload format')).toHaveValue('json');
+
+    await expect(page.locator('#ws-payload-0')).toHaveValue(
+        expectedPayload
+    );
+
+    await expect(
+        page.getByLabel('Enable dynamic mock responses')
+    ).toBeChecked();
+
+    console.log('Saved greet configuration verified successfully.');
 });

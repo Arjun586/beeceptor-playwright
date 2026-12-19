@@ -17,4 +17,32 @@ export default defineConfig({
         headless: false,
         trace: 'retain-on-failure',
     },
+
+
+    projects: [
+        {
+            // Validate authentication before running dashboard tests.
+            name: 'auth-setup',
+            testMatch: /auth\.setup\.js/,
+
+            // Run the preflight without opening a visible browser.
+            use: {
+                headless: true,
+            },
+        },
+        {
+            // Run the actual dashboard tests after authentication passes.
+            name: 'chromium',
+            testMatch: /\.spec\.js$/,
+
+            // Block this project when authentication setup fails.
+            dependencies: ['auth-setup'],
+
+            // Reuse the saved session in dashboard tests.
+            use: {
+                storageState: 'playwright/.auth/beeceptor.json',
+            },
+        },
+    ],
+
 });
