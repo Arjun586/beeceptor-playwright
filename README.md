@@ -4,13 +4,14 @@ End-to-end Playwright automation that configures Beeceptor's WebSocket mocking f
 
 ## Workflow
 
-1. **Authentication:** Validates a saved Beeceptor session headlessly and opens Chromium for manual login only if the session is missing or expired.
-2. **Endpoint setup:** Reuses the configured Beeceptor endpoint or creates it if missing, then reads the actual endpoint URL from the dashboard.
-3. **Isolated WebSocket route:** Creates a unique temporary route per run (`/ws/test/e2e-<uuid>`) so test runs never collide with existing rules.
-4. **Dynamic behavior configuration:** Adds an `On message → Send JSON` reply rule with a body condition (`op equals greet`) and Handlebars dynamic templating.
-5. **Real WebSocket exchange:** Connects to the live Beeceptor `wss://` server via `ws`, sends the greeting payload, verifies the rendered JSON response, and closes the socket cleanly.
-6. **Live console verification:** Closes Mock Rules, locates the connection by its unique route path, expands the event log, and verifies the matched rule/behavior indicators, message directions, event count, and both JSON payloads.
-7. **Automatic cleanup:** Deletes the temporary behavior and temporary WebSocket route inside a `finally` block (including on test failure) and verifies removal.
+1. **Sign in:** Reuses your saved Beeceptor login automatically and opens a browser window only if the session is missing or expired.
+2. **Open endpoint:** Opens your Beeceptor endpoint (or creates it if missing) and reads its live URL from the dashboard.
+3. **Create a temporary route:** Adds a unique WebSocket route for each run so tests never interfere with existing rules.
+4. **Add a reply rule:** Sets up a rule that checks for a greeting message and replies with a dynamic JSON response using values from the request.
+5. **Send and verify a message:** Connects to the live WebSocket route, sends the greeting message, checks the response, and closes the connection.
+6. **Check the live console:** Finds the connection in Beeceptor's dashboard and confirms both messages were logged and matched the rule.
+7. **Clean up:** Removes the temporary rule and WebSocket route after every run—even if a step fails—and confirms they were deleted.
+
 
 ## Automated Scenario
 
@@ -59,16 +60,17 @@ The test configures and verifies a dynamic greeting behavior (other behaviors li
 ### Prerequisites
 
 - Node.js and npm
-- A Beeceptor account with WebSocket mocking access
+- Beeceptor account with access to an existing Team endpoint supporting WebSocket mocking
+
 
 ### 1. Clone and install
 
 ```bash
-git clone [https://github.com/Arjun586/beeceptor-playwright.git](https://github.com/Arjun586/beeceptor-playwright.git)
-cd beeceptor-playwright
+git clone https://github.com/Arjun586/beeceptor-playwright.git
 npm install
 npx playwright install chromium
 ```
+
 
 ### 2. Configure environment variables
 
@@ -124,6 +126,19 @@ Cleanup runs automatically at the end of every test—even when a test fails—u
 | Temporary greeting behavior | Deleted |
 | Temporary WebSocket route | Deleted and verified removed |
 
+
+## Test Results
+
+Verified across three consecutive Chromium executions (`npx playwright test --repeat-each=3 --workers=1`):
+
+| Step | Project | Duration | Result |
+| --- | --- | ---: | --- |
+| Auth setup (`auth.setup.js`) | `auth-setup` | 1.4 s | Passed |
+| E2E Run 1 (`websocket-mocking.spec.js`) | `chromium` | 13.5 s | Passed |
+| E2E Run 2 (`websocket-mocking.spec.js`) | `chromium` | 13.9 s | Passed |
+| E2E Run 3 (`websocket-mocking.spec.js`) | `chromium` | 13.5 s | Passed |
+
+
 ## Project Structure
 
 ```text
@@ -149,6 +164,16 @@ beeceptor-playwright/
 └── README.md
 ```
 
-## Security
+## Security and Limitations
 
-Never commit `.env`, `playwright/.auth/`, `playwright-report/`, or `test-results/`—the saved authentication file contains active session cookies.
+### Security
+
+- No login details or API keys are stored in the code.
+- Keep `.env`, `playwright/.auth/`, `playwright-report/`, and `test-results/` private and out of Git—they contain your saved login session and test outputs.
+
+### Limitations
+
+- **Manual sign-in when expired:** Saved login sessions are reused automatically, but you need to sign in manually the first time or whenever the session expires.
+- **Dashboard changes:** If Beeceptor updates its dashboard design, some test steps may need updating.
+- **Interrupted runs:** Temporary routes are deleted automatically after each run, though a browser crash or manual stop can leave a test route behind.
+- **Single scenario:** This test focuses on one dynamic greeting reply and does not cover every WebSocket feature in Beeceptor.
