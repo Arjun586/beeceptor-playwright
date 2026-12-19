@@ -64,8 +64,13 @@ export async function ensureWebSocketRoute(page) {
 
     console.log('WebSocket route not found. Creating it.');
 
-    // Open the New Rule dropdown.
-    const newRuleDropdown = rulesModal.locator('#newRuleDropdown');
+
+
+    // Open the dropdown beside the New Rule button.
+    const newRuleDropdown = rulesModal.getByRole('button', {
+        name: 'Toggle Dropdown',
+        exact: true,
+    });
 
     await expect(newRuleDropdown).toBeVisible();
     await newRuleDropdown.click();

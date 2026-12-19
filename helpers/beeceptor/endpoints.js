@@ -83,10 +83,17 @@ export async function ensureEndpoint(page) {
         );
 
         // Open Beeceptor's free endpoint creation page.
-        await page.getByRole('link', {
-            name: 'Create Free',
-            exact: true,
-        }).click();
+        // Locate the endpoint creation link using its inspected href.
+        const createEndpointLink = page.locator(
+            'a[href="https://beeceptor.com"]'
+        );
+
+        // Verify the link before navigating.
+        await expect(createEndpointLink).toHaveCount(1);
+        await expect(createEndpointLink).toBeVisible();
+
+        await createEndpointLink.click();
+
 
         // Enter the required endpoint name.
         const nameInput = page.locator('#channel');
@@ -106,10 +113,18 @@ export async function ensureEndpoint(page) {
         }
 
         // Create the free endpoint.
-        await page.getByRole('button', {
-            name: 'Create Mock Server',
-            exact: true,
-        }).click();
+        // Locate the actual submit button.
+        const createButton = page.locator(
+            'button[type="submit"]'
+        ).filter({ hasText: 'Create Mock Server' });
+
+        // Verify the button before submitting.
+        await expect(createButton).toHaveCount(1);
+        await expect(createButton).toBeVisible();
+        await expect(createButton).toBeEnabled();
+
+        // Create the endpoint.
+        await createButton.click();
 
         // Wait for Beeceptor to open the newly created dashboard.
         await expect(page).toHaveURL(

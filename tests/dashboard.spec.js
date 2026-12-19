@@ -16,9 +16,6 @@ test.use({
 });
 
 
-
-
-
 test('ensures Beeceptor endpoint exists', async ({ page }) => {
 
     // Find or create the required endpoint.
@@ -67,8 +64,6 @@ test('ensures endpoint and WebSocket route exist', async ({ page }) => {
     console.log('Endpoint and WebSocket route are ready.');
     console.log('WebSocket URL:', endpoint.websocketUrl);
 });
-
-
 
 test('opens the greet WebSocket behavior editor', async ({ page }) => {
 
@@ -140,12 +135,8 @@ test('opens the greet WebSocket behavior editor', async ({ page }) => {
 });
 
 
-test('configures and verifies greet behavior', async ({ page }) => {
-
-    // Ensure the endpoint and route exist.
+test('ensures greeting behavior is correctly configured', async ({ page }) => {
     await ensureEndpoint(page);
     await ensureWebSocketRoute(page);
-
-    // Configure or reuse the greeting behavior.
     await configureGreetBehavior(page);
 });

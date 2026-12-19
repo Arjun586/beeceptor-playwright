@@ -1,6 +1,6 @@
 // Centralized configuration
 // Keep endpoint configuration centralized.
-export const ENDPOINT_NAME = 'websocket-test';
+export const ENDPOINT_NAME = 'arjun-e2e-temp-20261219';
 
 // Build the dashboard URL from the endpoint name.
 export const ENDPOINT_URL =
