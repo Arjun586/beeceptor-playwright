@@ -1,93 +1,128 @@
 
-import { test as setup, expect } from '@playwright/test';
-import { existsSync, readFileSync } from 'node:fs';
+import {
+    test as setup,
+    expect,
+    chromium
+} from '@playwright/test';
+
+import { existsSync } from 'node:fs';
+import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
+
 import {
     AUTH_STATE_PATH,
-    ENDPOINT_URL,
-    MOCK_RULES_SELECTOR,
+    ENDPOINTS_PAGE_URL
 } from '../config/test.config.js';
 
 const AUTH_FILE = path.resolve(AUTH_STATE_PATH);
 
-setup('validates Beeceptor authentication', async ({ browser }) => {
+// Check whether the saved authentication session is still valid.
+async function hasValidSession(browser) {
 
-    // Stop early if the saved authentication file is missing.
     if (!existsSync(AUTH_FILE)) {
-        throw new Error(
-            'Beeceptor authentication state is missing. ' +
-            'Run the Playwright Codegen authentication command and sign in using OTP.'
-        );
+        return false;
     }
 
-    // Check that the saved authentication file is valid JSON.
-    let authState;
+    let context;
 
     try {
-        authState = JSON.parse(readFileSync(AUTH_FILE, 'utf8'));
+        context = await browser.newContext({
+            storageState: AUTH_FILE
+        });
+
+        const page = await context.newPage();
+
+        await page.goto(ENDPOINTS_PAGE_URL, {
+            waitUntil: 'domcontentloaded'
+        });
+
+        // This heading is visible on Beeceptor's authenticated endpoints page.
+        await expect(
+            page.getByText('Your Endpoints', { exact: true }).first()
+        ).toBeVisible({ timeout: 10000 });
+
+        return true;
+
     } catch {
-        throw new Error(
-            'Beeceptor authentication state is invalid. ' +
-            'Generate a fresh authentication file using Codegen.'
+        return false;
+
+    } finally {
+        await context?.close();
+    }
+}
+
+
+// Prepare authentication before running the actual tests.
+setup('prepare Beeceptor authentication', async ({ browser }) => {
+
+    // Allow time for manual login when authentication is needed.
+    setup.setTimeout(240000);
+
+    // Reuse an existing authenticated session.
+    if (await hasValidSession(browser)) {
+
+        console.log(
+            'Saved Beeceptor session is valid. Reusing it.'
         );
+
+        return;
     }
 
-    // Check that the file has the expected Playwright storage structure.
-    if (
-        !authState ||
-        !Array.isArray(authState.cookies) ||
-        !Array.isArray(authState.origins)
-    ) {
-        throw new Error(
-            'Authentication file has an invalid structure. Please regenerate it.'
-        );
-    }
+    console.log('No valid Beeceptor session found.');
 
-    // Create an isolated browser context using the saved session.
-    const context = await browser.newContext({
-        storageState: AUTH_FILE,
+    console.log(
+        'Opening Chromium for manual Beeceptor authentication...'
+    );
+
+    // Open a visible browser only when login is required.
+    const loginBrowser = await chromium.launch({
+        headless: false
     });
 
     try {
+        const context = await loginBrowser.newContext();
         const page = await context.newPage();
 
-        // Open the existing Beeceptor endpoint dashboard.
-        await page.goto(ENDPOINT_URL, {
-            waitUntil: 'domcontentloaded',
+        // Open the account's endpoints page.
+        await page.goto(ENDPOINTS_PAGE_URL, {
+            waitUntil: 'domcontentloaded'
         });
 
-        // Detect an explicit login redirect.
-        const currentUrl = new URL(page.url());
+        console.log('');
+        console.log('Please complete Beeceptor login using OTP or SSO.');
+        console.log('Waiting for the authenticated endpoints page...');
+        console.log('');
 
-        if (/login|signin/i.test(currentUrl.pathname)) {
-            throw new Error(
-                'Beeceptor session has expired or is not authenticated. ' +
-                'Please log in again using OTP and regenerate the storage state.'
-            );
-        }
+        // Wait for the developer to complete authentication.
+        await expect(
+            page.getByText('Your Endpoints', { exact: true }).first()
+        ).toBeVisible({
+            timeout: 210000
+        });
 
-        // Verify that an authenticated endpoint dashboard is visible.
-        const mockRules = page.locator(MOCK_RULES_SELECTOR);
+        // Create the authentication directory if it doesn't exist.
+        await mkdir(path.dirname(AUTH_FILE), {
+            recursive: true
+        });
 
-        try {
-            await expect(mockRules).toBeVisible({ timeout: 10000 });
+        // Save the newly authenticated browser state.
+        await context.storageState({
+            path: AUTH_FILE
+        });
 
-            // Accept any rule count, including zero.
-            await expect(mockRules).toHaveText(/^Mock Rules\s*\(\d+\)$/);
+        console.log('');
+        console.log('Beeceptor authentication saved successfully.');
 
-        } catch {
-            throw new Error(
-                `Could not verify the Beeceptor endpoint dashboard. ` +
-                `Current URL: ${page.url()}. ` +
-                'Check whether the session is valid, the endpoint exists, ' +
-                'and the dashboard is accessible.'
-            );
-        }
+    } catch (error) {
 
-        console.log('Beeceptor authentication verified successfully.');
+        throw new Error(
+            'Beeceptor authentication was not completed. ' +
+            'Please complete login and try again. ' +
+            `Details: ${error.message}`
+        );
 
     } finally {
-        // Always close the temporary browser context.
-        await context.close();
+        // Close the temporary login browser.
+        await loginBrowser.close();
     }
 });
