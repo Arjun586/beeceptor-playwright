@@ -129,9 +129,60 @@ async function setGreetConfiguration(page) {
     await page.getByLabel('Enable dynamic mock responses').check();
 }
 
+
+async function isGreetConfigurationCorrect(page) {
+
+    const selects = page.locator('select:visible');
+    const inputs = page.locator('input[type="text"]:visible');
+
+    await expect(selects).toHaveCount(5);
+    await expect(inputs).toHaveCount(3);
+
+    const selectValues = await selects.evaluateAll(
+        elements => elements.map(element => element.value)
+    );
+
+    const inputValues = await inputs.evaluateAll(
+        elements => elements.map(element => element.value)
+    );
+
+    return (
+        JSON.stringify(selectValues) === JSON.stringify([
+            'message',
+            'body_param',
+            'equals',
+            'send',
+            'json'
+        ]) &&
+        inputValues[0] === 'op' &&
+        inputValues[1] === 'greet' &&
+        await page.locator('#ws-delay-0').inputValue() === '0' &&
+        await page.locator('#ws-payload-0').inputValue() === EXPECTED_PAYLOAD &&
+        await page.getByLabel(
+            'Enable dynamic mock responses'
+        ).isChecked()
+    );
+}
+
+
 // Save and verify the greeting behavior.
+
 export async function configureGreetBehavior(page) {
+
     const heading = await openGreetEditor(page);
+
+    // Skip saving when the existing configuration is correct.
+    if (await isGreetConfigurationCorrect(page)) {
+
+        console.log(
+            'Greeting configuration already correct. Skipping save.'
+        );
+
+        await page.locator('#cancelV2Rule').click();
+        return;
+    }
+
+    console.log('Greeting configuration needs updating.');
 
     await setGreetConfiguration(page);
 
@@ -142,10 +193,9 @@ export async function configureGreetBehavior(page) {
 
     await saveButton.click();
 
-    // Confirm that the editor closes.
     await expect(heading).toBeHidden();
 
-    // Reopen Mock Rules to verify persistence.
+    // Reopen the saved behavior to verify persistence.
     const rulesModal = await openMockRules(page);
 
     const routeRow = await findWebSocketRoute(
@@ -157,8 +207,8 @@ export async function configureGreetBehavior(page) {
         throw new Error('WebSocket route disappeared after saving.');
     }
 
-    const routeContainer = routeRow.locator('xpath=..');
-    const rows = routeContainer.locator('.ms-3 .rule-row');
+    const rows = routeRow.locator('xpath=..')
+        .locator('.ms-3 .rule-row');
 
     const matches = [];
 
@@ -176,7 +226,7 @@ export async function configureGreetBehavior(page) {
 
     if (matches.length !== 1) {
         throw new Error(
-            `Expected exactly one saved greeting behavior; found ${matches.length}.`
+            `Expected one saved greeting behavior; found ${matches.length}.`
         );
     }
 
@@ -184,31 +234,18 @@ export async function configureGreetBehavior(page) {
 
     const editHeading = page.getByRole('heading', {
         name: 'Edit WebSocket behavior',
-        exact: true,
+        exact: true
     });
 
     await expect(editHeading).toBeVisible();
 
-    // Verify the complete saved configuration.
-    await expect(page.locator('select:visible').nth(1))
-        .toHaveValue('body_param');
-
-    await expect(page.locator('select:visible').nth(2))
-        .toHaveValue('equals');
-
-    await expect(page.locator('#ws-action-0')).toHaveValue('send');
-    await expect(page.locator('#ws-delay-0')).toHaveValue('0');
-
-    await expect(page.getByLabel('Payload format'))
-        .toHaveValue('json');
-
-    await expect(page.locator('#ws-payload-0'))
-        .toHaveValue(EXPECTED_PAYLOAD);
-
-    await expect(page.getByLabel('Enable dynamic mock responses'))
-        .toBeChecked();
+    // Confirm that the persisted configuration is correct.
+    if (!(await isGreetConfigurationCorrect(page))) {
+        throw new Error('Greeting configuration persistence verification failed.');
+    }
 
     await page.locator('#cancelV2Rule').click();
 
     console.log('Greeting behavior saved and verified successfully.');
 }
+

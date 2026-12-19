@@ -1,183 +1,167 @@
-# Beeceptor WebSocket Mocking — End-to-End Automation
+# Beeceptor WebSocket Mocking — Playwright E2E Automation
 
-An internship evaluation project that uses **Playwright** to automate the Beeceptor dashboard and verify WebSocket mock behavior against a real Beeceptor endpoint.
+A test automation project that uses Playwright to configure and test Beeceptor's WebSocket mocking feature.
 
-> **Project status:** Work in progress. The Playwright foundation and authenticated dashboard access test are implemented. Dashboard configuration automation and automated WebSocket scenario tests are the next milestones.
+The project automates the Beeceptor dashboard, connects to a real Beeceptor WebSocket endpoint, sends a message, and checks whether the expected response is returned.
 
-## Assignment objective
+## What does this project do?
 
-Build an end-to-end workflow that:
+The main test performs the following steps:
 
-1. Opens Beeceptor and authenticates to the dashboard.
-2. Creates or reuses an endpoint and configures a WebSocket route and mock behaviors.
-3. Connects to the actual Beeceptor WebSocket endpoint and sends test messages.
-4. Verifies that Beeceptor returns the expected responses.
-5. Cleans up only test-owned resources where appropriate and produces useful test results.
+1. Checks the saved Beeceptor login session.
+2. Finds the configured endpoint or creates it if it doesn't exist.
+3. Finds the WebSocket route or creates it.
+4. Creates, reuses, or updates the dynamic greeting behavior.
+5. Connects to the actual Beeceptor WebSocket server.
+6. Sends a greeting message.
+7. Checks the complete response.
+8. Closes the WebSocket connection.
 
-The goal is to test Beeceptor's actual WebSocket mocking functionality, not a locally simulated WebSocket server.
+The project uses the real Beeceptor server. It does not use a local WebSocket mock.
 
-## Current implementation
+## Greeting test
 
-- Initialized a JavaScript project using ES modules and `@playwright/test`.
-- Configured the Playwright Test Runner to use Chromium.
-- Added a basic Beeceptor homepage smoke test.
-- Completed Beeceptor authentication manually using its email OTP flow.
-- Saved the authenticated browser storage state for reuse by tests.
-- Added a dashboard test that loads the saved state, opens the existing endpoint dashboard, checks that it was not redirected to login, and captures a screenshot.
+The automated test currently focuses on one scenario: a dynamic greeting.
 
-The dashboard configuration and WebSocket behaviors described below have been explored and manually tested in Beeceptor. Automating their setup and verification is still pending.
-
-## Existing Beeceptor test setup
-
-The current development endpoint is named `websocket-test`, with the WebSocket route:
-
-```text
-/ws/test
-```
-
-The following mock scenarios have been configured and manually verified:
-
-| Scenario | Trigger | Expected response |
-|---|---|---|
-| Connection established | On connect | `Connection Established` |
-| Ping | Incoming JSON where `op` is `ping` | `pong` |
-| Normal message | Generic incoming message | `Received from Client` |
-| Dynamic greeting | Incoming JSON where `op` is `greet` | JSON greeting containing the supplied name and topic |
-
-Example dynamic greeting request:
+**Request sent to Beeceptor:**
 
 ```json
 {
   "op": "greet",
-  "name": "Alex",
+  "name": "Arjun",
   "topic": "WebSocket"
 }
 ```
 
-Expected response shape:
+**Expected response:**
 
 ```json
 {
   "type": "greeting",
-  "message": "Hello Alex!",
+  "message": "Hello Arjun!",
   "topic": "WebSocket"
 }
 ```
 
-## Planned test architecture
+The test verifies the complete JSON response, including all fields and their values.
 
-The intended responsibilities are:
+## Technologies used
 
-- **Playwright:** Automates the Beeceptor dashboard, including endpoint and mock-rule configuration.
-- **`ws`:** Creates a real WebSocket client connection to Beeceptor, sends messages, and receives responses.
-- **Playwright Test Runner:** Orchestrates the workflow and reports test assertions and results.
-
-The WebSocket integration will connect to the actual Beeceptor endpoint. Playwright's local WebSocket routing or a local mock server will not replace that connection.
-
-## Tech stack
-
-### Implemented
-
-- JavaScript (ES modules)
+- JavaScript (ES Modules)
 - Node.js
-- Playwright Test (`@playwright/test`)
-- Chromium
-
-### Planned for WebSocket integration
-
-- `ws` — WebSocket client
-- `dotenv` — local environment-variable loading, if required by the final configuration
+- Playwright Test
+- WebSocket (`ws`)
+- Beeceptor
 
 ## Getting started
 
-### Prerequisites
+### Requirements
 
 - Node.js and npm
-- A Beeceptor account with access to the development endpoint
-- Chromium installed through Playwright
+- A Beeceptor account
+- Access to the configured Beeceptor endpoint
 
-### Installation
+### 1. Install dependencies
 
-Clone the repository and install dependencies:
+Clone the repository and open its directory:
 
 ```bash
 git clone <your-repository-url>
 cd beeceptor-playwright
 npm install
+```
+
+Install Chromium:
+
+```bash
 npx playwright install chromium
 ```
 
-### Set up the authenticated browser state
+### 2. Configure the endpoint
 
-Beeceptor authentication is completed manually using the account's email OTP flow. The resulting browser state is reused by the dashboard test so that the test does not need to automate Google sign-in.
+Open `config/test.config.js`.
 
-Create the authentication directory:
+Set the endpoint name and WebSocket route you want to use.
+
+```javascript
+export const ENDPOINT_NAME = 'your-endpoint-name';
+export const WEBSOCKET_ROUTE_PATH = '/ws/test';
+```
+
+The dashboard and WebSocket URLs are generated using this configuration and the endpoint details returned by Beeceptor.
+
+### 3. Set up authentication
+
+Beeceptor authentication uses an email OTP.
+
+Generate the Playwright browser storage state:
 
 ```powershell
 New-Item -ItemType Directory -Force playwright\.auth | Out-Null
 ```
 
-Generate the storage state with Playwright Codegen:
-
-```powershell
-npx playwright codegen "https://app.beeceptor.com/console/websocket-test" "--save-storage=playwright/.auth/beeceptor.json"
+```bash
+npx playwright codegen "https://app.beeceptor.com/console/your-endpoint-name" "--save-storage=playwright/.auth/beeceptor.json"
 ```
 
-In the opened browser, complete Beeceptor's email OTP sign-in and confirm that the endpoint dashboard is visible. Close the Codegen browser to save the storage state.
+Complete the email OTP login in the opened browser. Close the browser after signing in so the authentication state is saved.
 
-The state file is local and must not be committed. If the session expires, repeat this setup to generate a fresh state file.
+The saved session is reused by the Playwright tests.
 
-### Run the tests
+**Important:** The authentication file contains sensitive session information. Never commit it to GitHub.
 
-Run the current end-to-end tests:
+### 4. Run the tests
+
+Run the complete test suite:
 
 ```bash
-npm run test:e2e
+npx playwright test
 ```
 
-The current Playwright configuration launches a visible Chromium browser. Test output is printed in the terminal. The dashboard test also saves a screenshot under `test-results/` for local inspection.
+Run only the WebSocket greeting test:
 
-## Repository structure
+```bash
+npx playwright test tests/websocket-mocking.spec.js
+```
 
-Current structure (some directories and files are generated locally when tests run):
+Playwright runs the authentication check before the main tests.
+
+## Project structure
 
 ```text
 beeceptor-playwright/
+│
+├── config/
+│   └── test.config.js
+│
+├── helpers/
+│   ├── websocket-client.js
+│   └── beeceptor/
+│       ├── behaviours.js
+│       ├── dashboard.js
+│       ├── endpoints.js
+│       └── websocket-routes.js
+│
 ├── tests/
-│   └── dashboard.spec.js
-├── playwright/
-│   └── .auth/                 # Local only; ignored by Git
-├── .gitignore
-├── package.json
-├── package-lock.json
+│   ├── auth.setup.js
+│   ├── smoke.spec.js
+│   └── websocket-mocking.spec.js
+│
 ├── playwright.config.js
+├── .env.example
 └── README.md
 ```
 
-The structure will be extended as the WebSocket integration and dashboard setup automation are implemented.
+## Important notes
 
-## Security and test-data handling
+- The current automated WebSocket scenario covers the dynamic greeting behavior only.
+- Other behaviors, such as ping and generic fallback responses, are outside the current automated test scope.
+- Existing endpoints and unrelated mock configurations are not deleted.
+- The WebSocket connection is closed after the test.
+- Authentication state and other secrets must remain local and must not be committed.
 
-- Never commit `.env` files, credentials, OTPs, cookies, or Playwright storage-state files.
-- The `playwright/.auth/` directory and generated test output should remain excluded through `.gitignore`.
-- Treat the saved storage-state file as a credential: anyone who obtains a still-valid file may be able to access the associated account.
-- Use a dedicated test endpoint where possible.
-- Avoid modifying unrelated Beeceptor endpoints or user-owned mock rules.
-- Cleanup should remove only resources created by the test run.
+## Current status
 
-## Roadmap
+The main dynamic greeting workflow is implemented and has passed end-to-end testing against the real Beeceptor WebSocket server.
 
-- [x] Initialize Playwright Test and Chromium.
-- [x] Add a Beeceptor homepage smoke test.
-- [x] Establish and save an authenticated Beeceptor browser session.
-- [x] Verify authenticated access to the existing endpoint dashboard.
-- [ ] Automate endpoint and WebSocket route creation or reuse.
-- [ ] Automate creation and verification of the four mock behaviors.
-- [ ] Integrate the `ws` client into the Playwright test workflow.
-- [ ] Verify connection, ping, normal-message, and dynamic-greeting responses.
-- [ ] Add appropriate cleanup, failure handling, and test reporting.
-- [ ] Complete documentation and record the assignment demo.
-
-## Notes
-
-This repository is being developed for a time-bounded internship evaluation. The implementation prioritizes a working, understandable, and repeatable end-to-end workflow over unnecessary framework complexity.
+The test covers endpoint setup, WebSocket route setup, greeting configuration, message exchange, complete response verification, and connection closure.
