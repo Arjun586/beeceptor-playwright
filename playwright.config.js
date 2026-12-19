@@ -1,5 +1,5 @@
 
-import { defineConfig } from '@playwright/test';
+import { defineConfig, devices } from '@playwright/test';
 import { AUTH_STATE_PATH } from './config/test.config.js';
 
 export default defineConfig({
@@ -15,6 +15,8 @@ export default defineConfig({
 
     use: {
         browserName: 'chromium',
+        ...devices['Desktop Chrome'],
+        channel: 'chrome',
         headless: true,
         actionTimeout: 10000,
         trace: 'retain-on-failure',

@@ -1,27 +1,20 @@
 # Beeceptor WebSocket Mocking — Playwright Automation
 
-An end-to-end test automation project that uses Playwright to configure and test Beeceptor's WebSocket mocking functionality.
+End-to-end Playwright automation that configures Beeceptor's WebSocket mocking feature through the dashboard, exchanges messages with a live Beeceptor WebSocket server, verifies both the client response and Beeceptor's live request console, and cleans up all temporary test rules.
 
-The project automates the Beeceptor dashboard, connects to a real Beeceptor WebSocket endpoint, sends messages, and verifies the responses.
+## Workflow
 
-## What does this project do?
+1. **Authentication:** Validates a saved Beeceptor session headlessly and opens Chromium for manual login only if the session is missing or expired.
+2. **Endpoint setup:** Reuses the configured Beeceptor endpoint or creates it if missing, then reads the actual endpoint URL from the dashboard.
+3. **Isolated WebSocket route:** Creates a unique temporary route per run (`/ws/test/e2e-<uuid>`) so test runs never collide with existing rules.
+4. **Dynamic behavior configuration:** Adds an `On message → Send JSON` reply rule with a body condition (`op equals greet`) and Handlebars dynamic templating.
+5. **Real WebSocket exchange:** Connects to the live Beeceptor `wss://` server via `ws`, sends the greeting payload, verifies the rendered JSON response, and closes the socket cleanly.
+6. **Live console verification:** Closes Mock Rules, locates the connection by its unique route path, expands the event log, and verifies the matched rule/behavior indicators, message directions, event count, and both JSON payloads.
+7. **Automatic cleanup:** Deletes the temporary behavior and temporary WebSocket route inside a `finally` block (including on test failure) and verifies removal.
 
-The main automated test performs the following steps:
+## Automated Scenario
 
-1. Checks Beeceptor authentication.
-2. Finds the required endpoint or creates it if missing.
-3. Finds the WebSocket route or creates it.
-4. Creates, reuses, or updates the dynamic greeting behavior.
-5. Connects to the actual Beeceptor WebSocket server.
-6. Sends a greeting message.
-7. Verifies the complete response.
-8. Closes the WebSocket connection.
-
-The project tests Beeceptor's actual WebSocket server, not a locally simulated server.
-
-## Greeting test
-
-The current automated scenario focuses on one behavior: a dynamic greeting.
+The test configures and verifies a dynamic greeting behavior (other behaviors like ping, fallback, or welcome messages are out of scope for this suite).
 
 **Request:**
 
@@ -33,7 +26,17 @@ The current automated scenario focuses on one behavior: a dynamic greeting.
 }
 ```
 
-**Expected response:**
+**Configured dynamic template:**
+
+```text
+{
+  "type": "greeting",
+  "message": "Hello {{body "name"}}!",
+  "topic": "{{body "topic"}}"
+}
+```
+
+**Expected response (verified on both the WebSocket client and live console):**
 
 ```json
 {
@@ -43,211 +46,109 @@ The current automated scenario focuses on one behavior: a dynamic greeting.
 }
 ```
 
-The test verifies the complete JSON response, including all fields and their values.
+## Tech Stack
 
-## Technologies
-
-- JavaScript (ES Modules)
-- Node.js
-- Playwright Test
-- Chromium
+- JavaScript (ES Modules) & Node.js
+- Playwright Test (Chromium)
 - WebSocket (`ws`)
+- `dotenv`
 - Beeceptor
 
-## Getting started
+## Getting Started
 
 ### Prerequisites
 
 - Node.js and npm
-- A Beeceptor account
-- Internet connection
+- A Beeceptor account with WebSocket mocking access
 
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/Arjun586/beeceptor-playwright.git
-cd arjun586-beeceptor-playwright
-```
-
-### 2. Install dependencies
+### 1. Clone and install
 
 ```bash
+git clone [https://github.com/Arjun586/beeceptor-playwright.git](https://github.com/Arjun586/beeceptor-playwright.git)
+cd beeceptor-playwright
 npm install
-```
-
-Install Chromium:
-
-```bash
 npx playwright install chromium
 ```
 
-### 3. Configure environment variables
+### 2. Configure environment variables
 
-The project uses environment variables to manage endpoint-specific configuration.
-
-Create your local `.env` file by copying the example:
+Copy `.env.example` to `.env`:
 
 ```powershell
+# Windows (PowerShell)
 Copy-Item .env.example .env
 ```
 
-Open `.env` and update the values:
+```bash
+# macOS / Linux
+cp .env.example .env
+```
+
+Update `.env` with your Beeceptor endpoint name:
 
 ```env
 BEECEPTOR_ENDPOINT_NAME=your-endpoint-name
 BEECEPTOR_WS_PATH=/ws/test
 ```
 
-Replace `your-endpoint-name` with an endpoint available in your Beeceptor account.
+### 3. Run the tests
 
-**Important:**
+```bash
+# Headless run (default)
+npx playwright test
 
-- `.env.example` contains the configuration template.
-- `.env` contains your local configuration.
-- Never commit `.env` to GitHub.
-- Each developer should configure their own Beeceptor endpoint.
+# Watch in a visible browser
+npx playwright test --headed
 
-The project automatically loads these values using `dotenv`. You do not need to modify the JavaScript source code when changing endpoints.
+# Stability check (3 consecutive runs)
+npx playwright test --repeat-each=3 --workers=1
+```
+
+## Authentication
+
+Authentication is handled automatically by `tests/auth.setup.js`—no manual Playwright Codegen step is required.
+
+- **First run (or expired session):** A visible Chromium window opens on Beeceptor's endpoints page. Sign in, wait for the authenticated endpoints page to load, and the session is saved to `playwright/.auth/beeceptor.json` before the E2E test runs.
+- **Subsequent runs:** The saved session is validated and reused headlessly.
+
+> **Preferred method: Email OTP.** Google, GitHub, or other SSO options also work.
 
 ## Test Data and Cleanup
 
-The project automatically manages temporary test resources to keep the Beeceptor endpoint clean.
+Cleanup runs automatically at the end of every test—even when a test fails—using your logged-in browser session, so no API key is needed. If a test stops while a rule form is still open, cleanup closes the form first before deleting the temporary route. If cleanup fails too, both errors are reported together so the original failure is never hidden.
 
-### How cleanup works
-
-1. The automation creates or reuses the configured Beeceptor endpoint.
-2. A unique WebSocket route is created for each test execution.
-3. The greeting behavior is configured and tested.
-4. After execution, the temporary greeting behavior is deleted.
-5. The temporary WebSocket route is deleted.
-6. The automation verifies that the route has been removed.
-
-Cleanup runs automatically using a `finally` block, including when a test assertion or WebSocket operation fails.
-
-### What gets deleted?
-
-| Resource | Cleanup |
-|---|---|
-| Beeceptor endpoint | Preserved |
-| Temporary WebSocket route | Deleted |
-| Greeting behavior | Deleted |
+| Resource | Cleanup Behavior |
+| --- | --- |
+| Beeceptor endpoint | Preserved and reused |
 | Existing unrelated mock rules | Preserved |
+| Temporary greeting behavior | Deleted |
+| Temporary WebSocket route | Deleted and verified removed |
 
-**Important:** The Beeceptor endpoint is intentionally kept and reused across test executions. Only resources created for the current test run are removed.
-
-No separate API key or manual cleanup is required. Cleanup uses the existing authenticated Playwright browser session.
-
-### 4. Run the tests
-
-Run the complete test suite:
-
-```bash
-npx playwright test
-```
-
-On the first run, if no valid authentication session exists, Chromium opens for manual Beeceptor login. After successful authentication, the session is saved and reused for subsequent executions.
-
-**First-time authentication**
-
-If no valid saved authentication session exists, the setup will automatically open a visible Chromium browser.
-
-1. Log in to Beeceptor using your email OTP or an available SSO option.
-2. Wait until the authenticated endpoints page appears.
-3. The automation will save your browser session automatically.
-4. The temporary login browser will close.
-5. The remaining tests will execute.
-
-> **PREFERRED AUTHENTICATION: EMAIL OTP**
->
-> Email OTP is the recommended authentication method. Google, GitHub, or other available SSO options can be used as alternatives.
-
-
-
-You do not need to manually create an authentication file or use Playwright Codegen.
-
-**Subsequent executions**
-
-Simply run:
-
-```bash
-npx playwright test
-```
-
-The saved authentication session will be reused. You will not need to log in again unless the session expires or becomes invalid.
-
-Each developer must authenticate using their own Beeceptor account.
-
-## Run individual tests
-
-Run only the homepage smoke test:
-
-```bash
-npx playwright test tests/smoke.spec.js
-```
-
-Run the main WebSocket test:
-
-```bash
-npx playwright test tests/websocket-mocking.spec.js
-```
-
-## Project structure
+## Project Structure
 
 ```text
-arjun586-beeceptor-playwright/
-│
+beeceptor-playwright/
 ├── config/
 │   └── test.config.js
-│
 ├── helpers/
 │   ├── websocket-client.js
 │   └── beeceptor/
 │       ├── behaviours.js
+│       ├── console.js
 │       ├── dashboard.js
 │       ├── endpoints.js
 │       └── websocket-routes.js
-│
 ├── tests/
 │   ├── auth.setup.js
-│   ├── smoke.spec.js
 │   └── websocket-mocking.spec.js
-│
 ├── playwright/
-│   └── .auth/                 # Generated locally; not committed
-│
+│   └── .auth/                 # Generated locally; gitignored
+├── .env.example
+├── package.json
 ├── playwright.config.js
-├── README.md
-└── ENGINEERING_NOTES.md
+└── README.md
 ```
-
-## Important notes
-
-- Authentication is handled automatically through a Playwright setup project.
-- Each developer generates their own authenticated browser session.
-- The saved session is reused until it expires or becomes invalid.
-- Authentication files must never be committed to GitHub.
-- Existing endpoints and unrelated mock configurations are not deleted.
-- The current automated WebSocket scenario covers dynamic greeting only.
-- Other behaviors, such as ping, generic fallback, and welcome messages, are outside the current automated test scope.
 
 ## Security
 
-The Playwright authentication state contains cookies and other session information.
-
-The following files and directories must remain excluded from Git:
-
-```text
-node_modules/
-playwright/.auth/
-playwright-report/
-test-results/
-.env
-```
-
-Never share or commit your personal authentication state.
-
-## Current status
-
-The dynamic greeting workflow has been implemented and tested against the real Beeceptor WebSocket server.
-
-The automated workflow covers authentication, endpoint setup, route setup, greeting configuration, WebSocket communication, complete response verification, and connection cleanup.
+Never commit `.env`, `playwright/.auth/`, `playwright-report/`, or `test-results/`—the saved authentication file contains active session cookies.
