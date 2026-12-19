@@ -12,6 +12,22 @@ const EXPECTED_PAYLOAD = [
     '}',
 ].join('\n');
 
+
+// Open the behavior editor using a tooltip-independent locator.
+async function clickBehaviorEdit(row) {
+
+    const editButton = row.locator(
+        'button[aria-label="Edit rule"], ' +
+        'button[data-bs-original-title="Edit rule"], ' +
+        'button[title="Edit rule"]'
+    );
+
+    await expect(editButton).toHaveCount(1);
+    await expect(editButton).toBeVisible();
+
+    await editButton.click();
+}
+
 // Open the greeting editor or create a new reply behavior.
 async function openGreetEditor(page) {
     const rulesModal = await openMockRules(page);
@@ -50,7 +66,7 @@ async function openGreetEditor(page) {
     if (matches.length === 1) {
         console.log('Existing greeting behavior found. Reusing it.');
 
-        await matches[0].getByTitle('Edit rule').click();
+        await clickBehaviorEdit(matches[0]);
 
         const heading = page.getByRole('heading', {
             name: 'Edit WebSocket behavior',
@@ -164,7 +180,7 @@ export async function configureGreetBehavior(page) {
         );
     }
 
-    await matches[0].getByTitle('Edit rule').click();
+    await clickBehaviorEdit(matches[0]);
 
     const editHeading = page.getByRole('heading', {
         name: 'Edit WebSocket behavior',

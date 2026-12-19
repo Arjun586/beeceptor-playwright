@@ -15,3 +15,7 @@ export const MOCK_RULES_SELECTOR = 'a[data-bs-target=".allRules"]';
 
 // Store the required WebSocket route path.
 export const WEBSOCKET_ROUTE_PATH = '/ws/test';
+
+
+export const AUTH_STATE_PATH =
+    'playwright/.auth/beeceptor.json';

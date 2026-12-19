@@ -4,13 +4,26 @@ import {
     MOCK_RULES_SELECTOR,
 } from '../../config/test.config.js';
 
-// Open and verify the authenticated Beeceptor dashboard.
+
+// Open the dashboard only when it isn't already loaded.
 export async function openDashboard(page) {
 
-    // Navigate to the existing endpoint dashboard.
-    await page.goto(ENDPOINT_URL, {
-        waitUntil: 'domcontentloaded',
-    });
+    const targetUrl = new URL(ENDPOINT_URL);
+    const currentUrl = new URL(page.url());
+
+    const currentPath = currentUrl.pathname.replace(/\/+$/, '');
+    const targetPath = targetUrl.pathname.replace(/\/+$/, '');
+
+    const alreadyOnDashboard =
+        currentUrl.origin === targetUrl.origin &&
+        currentPath === targetPath;
+
+    // Avoid unnecessary dashboard navigation.
+    if (!alreadyOnDashboard) {
+        await page.goto(ENDPOINT_URL, {
+            waitUntil: 'domcontentloaded'
+        });
+    }
 
     // Detect missing or expired authentication.
     if (/login|signin/i.test(new URL(page.url()).pathname)) {
@@ -19,51 +32,62 @@ export async function openDashboard(page) {
         );
     }
 
-    // Verify that the endpoint dashboard is actually accessible.
+    // Verify dashboard accessibility.
     const mockRules = page.locator(MOCK_RULES_SELECTOR);
 
     try {
         await expect(mockRules).toBeVisible({ timeout: 10000 });
 
-        // Accept any number of existing mock rules, including zero.
         await expect(mockRules).toHaveText(/^Mock Rules\s*\(\d+\)$/);
 
     } catch {
         throw new Error(
-            `Beeceptor dashboard could not be verified. Current URL: ${page.url()}. ` +
-            'Check authentication, endpoint availability and dashboard access.'
+            `Beeceptor dashboard could not be verified. Current URL: ${page.url()}`
         );
     }
 }
 
 
-// Open and verify the Mock Rules modal.
+// Open Mock Rules only when the modal isn't already visible.
 export async function openMockRules(page) {
+
+    const rulesModal = page.locator('.allRules');
+
+    // Reuse the existing modal.
+    if (await rulesModal.isVisible()) {
+        await expect(
+            rulesModal.getByRole('heading', {
+                name: 'Mock Rules',
+                exact: true
+            })
+        ).toBeVisible();
+
+        return rulesModal;
+    }
+
+    // Ensure the dashboard is available.
     await openDashboard(page);
 
     const mockRules = page.locator(MOCK_RULES_SELECTOR);
 
     await expect(mockRules).toHaveCount(1);
-    await expect(mockRules).toHaveText(
-        /^Mock Rules\s*\(\d+\)$/
-    );
     await expect(mockRules).toBeVisible();
 
+    // Open the modal.
     await mockRules.click();
-
-    const rulesModal = page.locator('.allRules');
 
     await expect(rulesModal).toBeVisible();
 
     await expect(
         rulesModal.getByRole('heading', {
             name: 'Mock Rules',
-            exact: true,
+            exact: true
         })
     ).toBeVisible();
 
     return rulesModal;
 }
+
 
 // Find a specific behavior and open its editor.
 export async function openBehaviorEditor(

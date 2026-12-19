@@ -2,11 +2,13 @@
 import { test as setup, expect } from '@playwright/test';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import {
+    AUTH_STATE_PATH,
+    ENDPOINT_URL,
+    MOCK_RULES_SELECTOR,
+} from '../config/test.config.js';
 
-// Keep authentication and endpoint configuration centralized.
-const AUTH_FILE = path.resolve('playwright/.auth/beeceptor.json');
-const ENDPOINT_URL = 'https://app.beeceptor.com/console/websocket-test';
-const MOCK_RULES_SELECTOR = 'a[data-bs-target=".allRules"]';
+const AUTH_FILE = path.resolve(AUTH_STATE_PATH);
 
 setup('validates Beeceptor authentication', async ({ browser }) => {
 

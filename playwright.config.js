@@ -1,5 +1,6 @@
 
 import { defineConfig } from '@playwright/test';
+import { AUTH_STATE_PATH } from './config/test.config.js';
 
 export default defineConfig({
     testDir: './tests',
@@ -40,7 +41,7 @@ export default defineConfig({
 
             // Reuse the saved session in dashboard tests.
             use: {
-                storageState: 'playwright/.auth/beeceptor.json',
+                storageState: AUTH_STATE_PATH,
             },
         },
     ],
