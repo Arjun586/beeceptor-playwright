@@ -7,7 +7,6 @@ import {
 
 // Open the dashboard only when it isn't already loaded.
 export async function openDashboard(page) {
-
     const targetUrl = new URL(ENDPOINT_URL);
     const currentUrl = new URL(page.url());
 
@@ -21,7 +20,7 @@ export async function openDashboard(page) {
     // Avoid unnecessary dashboard navigation.
     if (!alreadyOnDashboard) {
         await page.goto(ENDPOINT_URL, {
-            waitUntil: 'domcontentloaded'
+            waitUntil: 'domcontentloaded',
         });
     }
 
@@ -37,9 +36,7 @@ export async function openDashboard(page) {
 
     try {
         await expect(mockRules).toBeVisible({ timeout: 10000 });
-
         await expect(mockRules).toHaveText(/^Mock Rules\s*\(\d+\)$/);
-
     } catch {
         throw new Error(
             `Beeceptor dashboard could not be verified. Current URL: ${page.url()}`
@@ -48,19 +45,22 @@ export async function openDashboard(page) {
 }
 
 
-// Open Mock Rules only when the modal isn't already visible.
+// Open Mock Rules and return to the rules list if an editor was left open.
 export async function openMockRules(page) {
-
     const rulesModal = page.locator('.allRules');
+    const rulesHeading = rulesModal.getByRole('heading', {
+        name: 'Mock Rules',
+        exact: true,
+    });
 
-    // Reuse the existing modal.
     if (await rulesModal.isVisible()) {
-        await expect(
-            rulesModal.getByRole('heading', {
-                name: 'Mock Rules',
-                exact: true
-            })
-        ).toBeVisible();
+        const cancelEditorButton = rulesModal.locator('#cancelV2Rule');
+
+        if (await cancelEditorButton.isVisible()) {
+            await cancelEditorButton.click();
+        }
+
+        await expect(rulesHeading).toBeVisible();
 
         return rulesModal;
     }
@@ -77,43 +77,7 @@ export async function openMockRules(page) {
     await mockRules.click();
 
     await expect(rulesModal).toBeVisible();
-
-    await expect(
-        rulesModal.getByRole('heading', {
-            name: 'Mock Rules',
-            exact: true
-        })
-    ).toBeVisible();
-
-    return rulesModal;
-}
-
-
-// Find a specific behavior and open its editor.
-export async function openBehaviorEditor(
-    page,
-    { buttonName, conditionText }
-) {
-    const rulesModal = await openMockRules(page);
-
-    const behaviorButton = rulesModal.getByRole('button', {
-        name: buttonName,
-        exact: true,
-    });
-
-    await expect(behaviorButton).toHaveCount(1);
-
-    const behaviorRow = behaviorButton.locator(
-        'xpath=ancestor::div[contains(concat(" ", normalize-space(@class), " "), " rule-row ")][1]'
-    );
-
-    await expect(behaviorRow).toContainText(conditionText);
-
-    const editButton = behaviorRow.getByTitle('Edit rule');
-
-    await expect(editButton).toBeVisible();
-
-    await editButton.click();
+    await expect(rulesHeading).toBeVisible();
 
     return rulesModal;
 }

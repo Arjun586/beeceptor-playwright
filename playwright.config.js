@@ -16,6 +16,7 @@ export default defineConfig({
     use: {
         browserName: 'chromium',
         headless: true,
+        actionTimeout: 10000,
         trace: 'retain-on-failure',
     },
 
