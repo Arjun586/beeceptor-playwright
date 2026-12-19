@@ -65,7 +65,7 @@ The test verifies the complete JSON response, including all fields and their val
 ### 1. Clone the repository
 
 ```bash
-git clone <your-repository-url>
+git clone https://github.com/Arjun586/beeceptor-playwright.git
 cd arjun586-beeceptor-playwright
 ```
 
@@ -81,27 +81,33 @@ Install Chromium:
 npx playwright install chromium
 ```
 
-### 3. Configure the endpoint
+### 3. Configure environment variables
 
-Open:
+The project uses environment variables to manage endpoint-specific configuration.
 
-```text
-config/test.config.js
+Create your local `.env` file by copying the example:
+
+```powershell
+Copy-Item .env.example .env
 ```
 
-Update the endpoint name to one you can use in your Beeceptor account:
+Open `.env` and update the values:
 
-```javascript
-export const ENDPOINT_NAME = 'your-endpoint-name';
+```env
+BEECEPTOR_ENDPOINT_NAME=your-endpoint-name
+BEECEPTOR_WS_PATH=/ws/test
 ```
 
-The WebSocket route is configured as:
+Replace `your-endpoint-name` with an endpoint available in your Beeceptor account.
 
-```javascript
-export const WEBSOCKET_ROUTE_PATH = '/ws/test';
-```
+**Important:**
 
-The automation will find or create the endpoint and WebSocket route as needed.
+- `.env.example` contains the configuration template.
+- `.env` contains your local configuration.
+- Never commit `.env` to GitHub.
+- Each developer should configure their own Beeceptor endpoint.
+
+The project automatically loads these values using `dotenv`. You do not need to modify the JavaScript source code when changing endpoints.
 
 ### 4. Run the tests
 
@@ -110,6 +116,8 @@ Run the complete test suite:
 ```bash
 npx playwright test
 ```
+
+On the first run, if no valid authentication session exists, Chromium opens for manual Beeceptor login. After successful authentication, the session is saved and reused for subsequent executions.
 
 **First-time authentication**
 
