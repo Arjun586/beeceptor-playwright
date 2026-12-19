@@ -81,3 +81,26 @@ export async function openMockRules(page) {
 
     return rulesModal;
 }
+
+// Close Mock Rules if it is currently open.
+export async function closeMockRules(page) {
+    const rulesModal = page.locator('.allRules');
+
+    if (!await rulesModal.isVisible()) {
+        return;
+    }
+
+    const cancelEditorButton = rulesModal.locator('#cancelV2Rule');
+
+    if (await cancelEditorButton.isVisible()) {
+        await cancelEditorButton.click();
+    }
+
+    const closeButton = rulesModal.locator('button[data-bs-dismiss="modal"]');
+
+    await expect(closeButton).toBeVisible();
+    await closeButton.click();
+
+    await expect(rulesModal).toBeHidden();
+}
+

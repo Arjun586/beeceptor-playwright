@@ -8,6 +8,7 @@ import { runGreetingTest } from '../helpers/websocket-client.js';
 import { deleteWebSocketRoute } from '../helpers/beeceptor/websocket-routes.js';
 import { randomUUID } from 'node:crypto';
 import { createGreetBehavior } from '../helpers/beeceptor/behaviours.js';
+import { verifyWebSocketConsoleActivity } from '../helpers/beeceptor/console.js';
 
 function createTemporaryRoutePath() {
     const basePath = WEBSOCKET_ROUTE_PATH.replace(/\/+$/, '');
@@ -41,6 +42,28 @@ test('Beeceptor WebSocket dynamic greeting E2E', async ({ page }) => {
             message: 'Hello Arjun!',
             topic: 'WebSocket',
         });
+
+        const greetingRequest = {
+            op: 'greet',
+            name: 'Arjun',
+            topic: 'WebSocket',
+        };
+
+        const expectedResponse = {
+            type: 'greeting',
+            message: 'Hello Arjun!',
+            topic: 'WebSocket',
+        };
+
+        expect(response).toEqual(expectedResponse);
+        console.log('Greeting response verified.');
+
+        await verifyWebSocketConsoleActivity(page, {
+            routePath,
+            expectedRequest: greetingRequest,
+            expectedResponse,
+        });
+
 
         console.log('Greeting response verified.');
 
