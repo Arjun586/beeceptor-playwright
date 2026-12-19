@@ -1,7 +1,7 @@
-
 import { expect } from '@playwright/test';
 import { openMockRules } from './dashboard.js';
 import { findWebSocketRoute } from './websocket-routes.js';
+
 
 const EXPECTED_PAYLOAD = [
     '{',
@@ -11,7 +11,26 @@ const EXPECTED_PAYLOAD = [
     '}',
 ].join('\n');
 
-// Open the form to create a greeting behavior for a new route.
+// Return the visible behavior editor and wait for it to be ready.
+async function getBehaviorEditor(page) {
+    const editor = page.getByRole('dialog', {
+        name: 'Add WebSocket behavior',
+        exact: true,
+    });
+
+    await expect(editor).toBeVisible();
+
+    return editor;
+}
+
+// Locate a dropdown using an option that identifies that control.
+function getSelectByOption(editor, optionValue) {
+    return editor.locator(
+        `select:has(option[value="${optionValue}"])`
+    );
+}
+
+// Open the form to create a greeting behavior for the supplied route.
 async function openGreetCreationForm(page, routePath) {
     const rulesModal = await openMockRules(page);
 
@@ -24,67 +43,91 @@ async function openGreetCreationForm(page, routePath) {
         throw new Error(`WebSocket route not found: ${routePath}`);
     }
 
-    const routeContainer = routeRow.locator('xpath=..');
+    const routeContainer = routeRow.locator('..');
     const addBehavior = routeContainer.getByLabel('Add behavior');
 
     await expect(addBehavior).toBeVisible();
-
-
     await addBehavior.selectOption('reply');
 
-    const heading = page.getByRole('heading', {
+    const editor = await getBehaviorEditor(page);
+
+    const heading = editor.getByRole('heading', {
         name: 'Add WebSocket behavior',
         exact: true,
     });
 
     await expect(heading).toBeVisible();
 
-    await page.getByRole('button', {
+    const addConditionButton = editor.getByRole('button', {
         name: '+ Add condition',
         exact: true,
-    }).click();
+    });
 
-    return heading;
+    await expect(addConditionButton).toBeVisible();
+    await addConditionButton.click();
+
+    return { editor, heading };
 }
 
-// Configure the greeting response.
-async function setGreetConfiguration(page) {
-    const editor = page.locator('.v2-rule-editor:visible');
+// Configure the greeting response using controls scoped to the editor.
+async function setGreetConfiguration(editor) {
+    const dropdowns = [
+        { identifiesBy: 'message', value: 'message' },
+        { identifiesBy: 'body_param', value: 'body_param' },
+        { identifiesBy: 'equals', value: 'equals' },
+        { identifiesBy: 'send', value: 'send' },
+        { identifiesBy: 'json', value: 'json' },
+    ];
 
-    await expect(editor).toHaveCount(1);
+    for (const { identifiesBy, value } of dropdowns) {
+        const dropdown = getSelectByOption(editor, identifiesBy);
 
-    const selects = editor.locator('select:visible');
+        await expect(
+            dropdown,
+            `Expected one dropdown containing option "${identifiesBy}"`
+        ).toHaveCount(1);
 
-    await expect(selects).toHaveCount(5);
+        await dropdown.selectOption(value);
+    }
 
-    await selects.nth(0).selectOption('message');
-    await selects.nth(1).selectOption('body_param');
-    await selects.nth(2).selectOption('equals');
-    await selects.nth(3).selectOption('send');
-    await selects.nth(4).selectOption('json');
+    // These condition fields currently have no stable labels or IDs.
+    // Keep them scoped to the editor and verify their count.
+    const conditionInputs = editor.locator('input[type="text"]');
 
-    const inputs = editor.locator('input[type="text"]:visible');
+    await expect(conditionInputs).toHaveCount(3);
 
-    await expect(inputs).toHaveCount(3);
+    await conditionInputs.nth(0).fill('op');
+    await conditionInputs.nth(1).fill('greet');
 
-    await inputs.nth(0).fill('op');
-    await inputs.nth(1).fill('greet');
+    const delayInput = editor.locator('#ws-delay-0');
+    const payloadInput = editor.locator('#ws-payload-0');
 
-    await page.locator('#ws-delay-0').fill('0');
-    await page.locator('#ws-payload-0').fill(EXPECTED_PAYLOAD);
+    await expect(delayInput).toHaveCount(1);
+    await expect(payloadInput).toHaveCount(1);
 
-    await page.getByLabel('Enable dynamic mock responses').check();
+    await delayInput.fill('0');
+    await payloadInput.fill(EXPECTED_PAYLOAD);
+
+    const dynamicResponsesToggle = editor.getByLabel(
+        'Enable dynamic mock responses'
+    );
+
+    await expect(dynamicResponsesToggle).toBeVisible();
+    await dynamicResponsesToggle.check();
 }
 
 // Create and save the greeting behavior.
 export async function createGreetBehavior(page, routePath) {
-    const heading = await openGreetCreationForm(page, routePath);
+    const { editor, heading } = await openGreetCreationForm(
+        page,
+        routePath
+    );
 
+    await setGreetConfiguration(editor);
 
-    await setGreetConfiguration(page);
+    const saveButton = editor.locator('#saveV2Rule');
 
-    const saveButton = page.locator('#saveV2Rule');
-
+    await expect(saveButton).toHaveCount(1);
     await expect(saveButton).toBeVisible();
     await expect(saveButton).toBeEnabled();
 
