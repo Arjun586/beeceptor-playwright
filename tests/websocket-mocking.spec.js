@@ -4,10 +4,10 @@ import { test, expect } from '@playwright/test';
 import { WEBSOCKET_ROUTE_PATH } from '../config/test.config.js';
 import { ensureEndpoint } from '../helpers/beeceptor/endpoints.js';
 import { ensureWebSocketRoute } from '../helpers/beeceptor/websocket-routes.js';
-import { configureGreetBehavior } from '../helpers/beeceptor/behaviours.js';
 import { runGreetingTest } from '../helpers/websocket-client.js';
 import { deleteWebSocketRoute } from '../helpers/beeceptor/websocket-routes.js';
 import { randomUUID } from 'node:crypto';
+import { createGreetBehavior } from '../helpers/beeceptor/behaviours.js';
 
 function createTemporaryRoutePath() {
     const basePath = WEBSOCKET_ROUTE_PATH.replace(/\/+$/, '');
@@ -19,8 +19,7 @@ function createTemporaryRoutePath() {
 test('Beeceptor WebSocket dynamic greeting E2E', async ({ page }) => {
     test.setTimeout(120000);
 
-    const basePath = WEBSOCKET_ROUTE_PATH.replace(/\/+$/, '');
-    const routePath = `${basePath}/e2e-${randomUUID().replaceAll('-', '')}`;
+    const routePath = createTemporaryRoutePath();
 
     let routeCreationAttempted = false;
     let executionError;
@@ -33,7 +32,7 @@ test('Beeceptor WebSocket dynamic greeting E2E', async ({ page }) => {
         const routeRow = await ensureWebSocketRoute(page, routePath);
         await expect(routeRow.locator('code')).toHaveText(routePath);
 
-        await configureGreetBehavior(page, routePath);
+        await createGreetBehavior(page, routePath);
 
         const response = await runGreetingTest(endpoint.websocketUrl);
 
