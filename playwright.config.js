@@ -11,7 +11,7 @@ export default defineConfig({
         timeout: 5000,
     },
 
-    reporter: 'list',
+    reporter: [['html', { open: 'never' }], ['list']],
 
     use: {
         browserName: 'chromium',
